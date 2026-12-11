@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { appendFile, readFile, rename, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const codesUrl = 'https://hoyo-codes.seria.moe/codes?game=hyg'
@@ -47,6 +48,33 @@ export async function redeemPetitCodes(cookies) {
     return []
   }
 
+  const historyFile = process.env.PETIT_HISTORY_FILE
+  const account = createHash('sha256')
+    .update(JSON.stringify([region, uid, auth.get('account_id_v2') ?? auth.get('account_id')]))
+    .digest('hex')
+  let history = {}
+  if (historyFile) {
+    try {
+      const saved = JSON.parse(await readFile(historyFile, 'utf8'))
+      if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) {
+        throw new Error('Invalid history')
+      }
+      history = saved
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        log('Could not read the redemption history. Skipping redemption for this run.')
+        return []
+      }
+    }
+  }
+  const savedCodes = history[account] ?? []
+  if (!Array.isArray(savedCodes) || savedCodes.some(code => typeof code !== 'string')) {
+    log('Invalid redemption history for this character. Skipping redemption for this run.')
+    return []
+  }
+  const completed = new Set(savedCodes)
+  const previousCount = completed.size
+
   let codes
   try {
     const response = await fetch(codesUrl, {
@@ -72,7 +100,14 @@ export async function redeemPetitCodes(cookies) {
     log('Could not fetch or parse the code list.')
     return []
   }
-  if (codes.length === 0) log('No codes available.')
+  if (codes.length === 0) {
+    log('No codes available.')
+    return []
+  }
+
+  const pending = codes.filter(code => !completed.has(code))
+  const skipped = codes.length - pending.length
+  if (skipped > 0) log(`Skipped ${skipped} previously recorded code(s).`)
 
   const successes = []
   const headers = {
@@ -84,7 +119,7 @@ export async function redeemPetitCodes(cookies) {
   }
   const deviceUuid = randomUUID()
 
-  for (const [index, code] of codes.entries()) {
+  for (const [index, code] of pending.entries()) {
     if (index > 0) await delay(5000)
     try {
       const response = await fetch(redeemUrl, {
@@ -117,6 +152,7 @@ export async function redeemPetitCodes(cookies) {
       if (retcode === '0') {
         log(`${code} — Redeemed successfully`)
         successes.push(code)
+        completed.add(code)
         continue
       }
       if (!/^-?\d+$/.test(retcode)) {
@@ -135,9 +171,25 @@ export async function redeemPetitCodes(cookies) {
       }
       const status = message || statusByCode[retcode] || 'Redemption failed'
       log(`${code} — ${status} (retcode ${retcode})`)
+      if (retcode === '-2017') completed.add(code)
       if (retcode === '-100' || retcode === '-2016') break
     } catch {
       log(`${code} — Request failed or returned invalid JSON`)
+    }
+  }
+
+  if (historyFile && completed.size > previousCount) {
+    history[account] = [...completed]
+    try {
+      const stagingFile = `${historyFile}.${randomUUID()}.tmp`
+      await writeFile(stagingFile, JSON.stringify(history) + '\n')
+      await rename(stagingFile, historyFile)
+      if (process.env.GITHUB_OUTPUT) {
+        await appendFile(process.env.GITHUB_OUTPUT, 'petit_history_updated=true\n')
+      }
+      log(`Recorded ${completed.size - previousCount} completed code(s).`)
+    } catch {
+      log('Could not save the redemption history.')
     }
   }
 
