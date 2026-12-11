@@ -26,7 +26,10 @@ jobs:
         env:
           COOKIE: ${{ secrets.COOKIE }}
           GAMES: ${{ vars.GAMES }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK || vars.DISCORD_WEBHOOK }}
+          PETIT_UID: ${{ secrets.PETIT_UID || vars.PETIT_UID }}
+          PETIT_REGION: ${{ vars.PETIT_REGION }}
+          PETIT_COOKIE: ${{ secrets.PETIT_COOKIE }}
           DISCORD_USER: ${{ secrets.DISCORD_USER }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
