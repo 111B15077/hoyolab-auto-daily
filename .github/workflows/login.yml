@@ -10,6 +10,9 @@ permissions: {}
 jobs:
   check-in:
     runs-on: ubuntu-latest
+    concurrency:
+      group: petit-redemption-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -21,7 +24,16 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Restore Petit Planet redemption history
+        id: petit-history
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/petit-redemption-history.json
+          key: petit-redemptions-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: petit-redemptions-v1-
+
       - name: Check In
+        id: check-in
         run: node index.js
         env:
           COOKIE: ${{ secrets.COOKIE }}
@@ -30,10 +42,18 @@ jobs:
           PETIT_UID: ${{ secrets.PETIT_UID || vars.PETIT_UID }}
           PETIT_REGION: ${{ vars.PETIT_REGION }}
           PETIT_COOKIE: ${{ secrets.PETIT_COOKIE }}
+          PETIT_HISTORY_FILE: ${{ runner.temp }}/petit-redemption-history.json
           DISCORD_USER: ${{ secrets.DISCORD_USER }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HOYOLAB_LANG: ${{ vars.HOYOLAB_LANG }}
+
+      - name: Save Petit Planet redemption history
+        if: ${{ !cancelled() && steps.check-in.outputs.petit_history_updated == 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/petit-redemption-history.json
+          key: ${{ steps.petit-history.outputs.cache-primary-key }}
   workflow-keepalive:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
