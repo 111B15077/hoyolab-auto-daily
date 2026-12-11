@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { redeemPetitCodes } from './petit.js'
+
 if (!process.env.COOKIE) throw new Error('COOKIE environment variable not set!')
 if (!process.env.GAMES) throw new Error('GAMES environment variable not set!')
 
@@ -167,35 +169,40 @@ function log(type, ...data) {
 }
 
 // must be function to return early
-async function discordWebhookSend() {
+async function discordWebhookSend(redeemedCodes) {
   log('debug', '\n----- DISCORD WEBHOOK -----')
 
   if (!discordWebhook.toLowerCase().trim().startsWith('https://discord.com/api/webhooks/')) {
     log('error', 'DISCORD_WEBHOOK is not a Discord webhook URL. Must start with `https://discord.com/api/webhooks/`')
     return
   }
-  let discordMsg = ""
-  if (discordUser) {
-      discordMsg = `<@${discordUser}>\n`
-  }
-  discordMsg += messages.map(msg => `${icon[msg.type] ?? ''} ${msg.string}`).join('\n')
+  const lines = messages.map(msg => `${icon[msg.type] ?? ''} ${msg.string}`)
+  if (discordUser) lines.unshift(`<@${discordUser}>`)
+  for (const code of redeemedCodes) lines.push(`✅ 星布谷地兌換成功 ${code}`)
 
-  const res = await fetch(discordWebhook, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({
-      content: discordMsg
+  const payloads = []
+  let content = ''
+  for (const line of lines) {
+    if (content && content.length + line.length + 1 > 2000) {
+      payloads.push(content)
+      content = ''
+    }
+    content = content ? `${content}\n${line}` : line
+  }
+  if (content) payloads.push(content)
+
+  for (const content of payloads) {
+    const res = await fetch(discordWebhook, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content }),
     })
-  })
-
-  if (res.status === 204) {
-    console.log('Successfully sent message to Discord webhook!')
-    return
+    if (res.status !== 204) {
+      log('error', 'Error sending message to Discord webhook, please check URL and permissions')
+      return
+    }
   }
-
-  log('error', 'Error sending message to Discord webhook, please check URL and permissions')
+  console.log('Successfully sent message to Discord webhook!')
 }
 
 // must be function to return early
@@ -228,8 +235,10 @@ for (const index in cookies) {
   await run(cookies[index], games[index])
 }
 
+const redeemedPetitCodes = await redeemPetitCodes(cookies)
+
 if (discordWebhook && URL.canParse(discordWebhook)) {
-  await discordWebhookSend()
+  await discordWebhookSend(redeemedPetitCodes)
 }
 
 if (telegramToken) {

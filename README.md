@@ -10,6 +10,7 @@ Repository version:
 
 - [Getting your cookie](#getting-your-cookie)
 - [Usage](#usage)
+- [Petit Planet gift codes](#petit-planet-gift-codes)
 - [Multiple Accounts](#multiple-accounts)
 - [Language](#language)
 - [Discord Webhook](#discord-webhook)
@@ -112,6 +113,23 @@ You have to check in manually first to get your cookie, follow these steps (clic
 
 10. You're set! Hop on your game the next day and see if you got the rewards
 
+## Petit Planet gift codes
+
+Set `PETIT_UID` as an Actions repository secret or variable to enable redemption after check-in. Use your Petit Planet character UID. Set `GAMES` to `petit` if this workflow should check in only for Petit Planet.
+
+Set the optional Actions variable `PETIT_REGION` to match your character's server.
+
+| Server | `PETIT_REGION` | Alias |
+| --- | --- | --- |
+| Asia (default) | `prod_official_asia` | `os_asia` |
+| Taiwan, Hong Kong, Macao | `prod_official_cht` | `os_cht` |
+| America | `prod_official_us` | `os_usa` |
+| Europe | `prod_official_eu` | `os_euro` |
+
+A single-account `COOKIE` secret can be reused if it includes `cookie_token_v2` and `account_id_v2` for the linked HoYoverse account. Include `account_mid_v2` if present. If the existing cookie contains only the check-in fields, keep those fields and add the redemption fields from the same account. You can also store the official redemption site's cookie in an Actions secret named `PETIT_COOKIE`, which is required when `COOKIE` has multiple account lines.
+
+Each redemption attempt appears in the Actions log. Newly redeemed codes are included in the existing Discord notification when `DISCORD_WEBHOOK` is configured. If the log reports that verification is required, complete redemption on the [official website](https://planet.hoyoverse.com/zh-tw/redeem).
+
 ## Multiple Accounts
 
 <details>
@@ -154,7 +172,7 @@ You may use Discord webhook to send notifications to your channel!
    </details>
 
 4. <details>
-   <summary>Create a new repository <em>variable</em> named <code>DISCORD_WEBHOOK</code> with value of the webhook URL</summary>
+   <summary>Set <code>DISCORD_WEBHOOK</code> to the webhook URL in an Actions secret. Existing repository variables with the same name are also supported.</summary>
    <img src="https://github.com/sglkc/hoyolab-auto-daily/assets/31957516/15b029ff-906d-472c-b356-ae9efed4477b" />
    </details>
 
